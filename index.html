@@ -1531,10 +1531,33 @@ async function loadLibrary(){
     if (p.kind === "html" && !p._blob) p._blob = URL.createObjectURL(new Blob([p.src], { type: "text/html" }));
     allGames.push({ file: p.file, title: p.title, image: "", section: "html", ported: true, url: p.kind === "html" ? p._blob : p.src });
   });
+  applyCustomGames();
   $("#libStatus").textContent = libSource === "live" ? `Library synced live from vrstheft.github.io/Playlab · ${allGames.length} titles`
                                                      : `Offline mode · built-in list (${allGames.length} titles) · art unavailable`;
   buildRow(); renderRecent(); renderGallery();
   loadStellite();
+}
+var MC_URL = "minecraft-launcher.html";   // the 80 MB launcher file, hosted next to index.html
+var CUSTOM_GAMES = [
+  { match: function(g){ return /^gta ?5$/i.test(g.title.trim()) || /^gta5\.html$/i.test(g.file); },
+    file: "gta5.html", title: "Grand Theft Auto V", section: "html",
+    image: "https://thumb.wikimedia.org/wikipedia/en/thumb/a/a5/Grand_Theft_Auto_V.png/250px-Grand_Theft_Auto_V.png",
+    bg: "https://images4.alphacoders.com/177/thumbbig-177796.webp",
+    fetchHtml: "https://cdn.jsdelivr.net/gh/vrsTheft/playlabcustomgames@main/gta5.html",
+    url: "https://raw.githubusercontent.com/vrsTheft/playlabcustomgames/main/gta5.html",
+    dev: "Rockstar Games", tags: ["Action", "Open World"], desc: "Open-world action in Los Santos." },
+  { match: function(g){ return /^minecraft launcher$/i.test(g.title.trim()) || /^playlablauncher\.html$/i.test(g.file); },
+    file: "playlablauncher.html", title: "Minecraft Launcher", section: "html", both: true,
+    image: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect width=\"128\" height=\"128\" fill=\"#7ec0ee\"/><polygon points=\"64,14 112,38 64,62 16,38\" fill=\"#5fb846\"/><polygon points=\"16,38 64,62 64,114 16,90\" fill=\"#8a5a2b\"/><polygon points=\"64,62 112,38 112,90 64,114\" fill=\"#6b4421\"/><polygon points=\"16,38 64,62 64,76 16,52\" fill=\"#4a9a35\"/><polygon points=\"64,62 112,38 112,52 64,76\" fill=\"#3d7d2c\"/><g fill=\"#a06b38\"><rect x=\"24\" y=\"66\" width=\"8\" height=\"8\"/><rect x=\"40\" y=\"82\" width=\"8\" height=\"8\"/><rect x=\"22\" y=\"80\" width=\"6\" height=\"6\"/></g><g fill=\"#563819\"><rect x=\"80\" y=\"76\" width=\"8\" height=\"8\"/><rect x=\"96\" y=\"62\" width=\"6\" height=\"6\"/><rect x=\"84\" y=\"94\" width=\"8\" height=\"8\"/></g><g fill=\"#7fd05d\"><rect x=\"44\" y=\"30\" width=\"8\" height=\"6\"/><rect x=\"64\" y=\"22\" width=\"8\" height=\"6\"/><rect x=\"72\" y=\"40\" width=\"8\" height=\"6\"/></g></svg>"),
+    url: MC_URL, sizeKB: 83550, dev: "Playlab", tags: ["App", "Game", "Sandbox"], desc: "Launch Minecraft. Works as an app and as a game." }
+];
+function applyCustomGames(){
+  CUSTOM_GAMES.forEach(function(c){
+    var g = allGames.find(function(x){ return !x.stel && c.match(x); });
+    if (!g){ g = {}; allGames.push(g); }
+    Object.keys(c).forEach(function(k){ if (k !== "match") g[k] = c[k]; });
+    delete g._art; delete g._p;
+  });
 }
 var ST_WISP = "#wisp=wss%3A%2F%2Fstellite.games%2Fwisp%2F&chat=wss%3A%2F%2Fstellite.games%2Fapi%2Fstellite%2Fwebports%2Fchat";
 function stUrls(x){
@@ -1590,7 +1613,7 @@ function fmtKB(kb){ return kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " 
 function installSecs(kb){ return Math.round(Math.max(5, Math.min(150, 5.1 + 0.0615 * kb))); }   // about 10 s for 80 KB, 42 s for 600 KB
 function hashN(s){ var n = 0; for (var i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0; return n; }
 async function gameSize(g){
-  if (g.sys) return { kb: g.sizeKB, est: false };
+  if (g.sys || g.sizeKB) return { kb: g.sizeKB, est: false };
   var c = sizeMem[g.file]; if (c) return { kb: c, est: false };
   var kb = 0, u = g.url || (typeof BASE !== "undefined" ? BASE + g.file : "");
   try {
@@ -1695,7 +1718,7 @@ function openStore(startQ){
       var t = q.toLowerCase();
       grid('Results for "' + q + '"', all.filter(function(g){ return g.title.toLowerCase().indexOf(t) >= 0 || (g.dev || "").toLowerCase().indexOf(t) >= 0 || (g.tags || []).some(function(x){ return String(x).toLowerCase().indexOf(t) >= 0; }); }).sort(byTitle));
     } else if (view === "games"){ grid("All Games", all.filter(function(g){ return g.section !== "other"; }).sort(byTitle)); }
-    else if (view === "apps"){ grid("Apps and Tools", all.filter(function(g){ return g.section === "other"; }).sort(byTitle)); }
+    else if (view === "apps"){ grid("Apps and Tools", all.filter(function(g){ return g.section === "other" || g.both; }).sort(byTitle)); }
     else {
       var f = all.find(function(g){ return g.excl && g.image; }) || all.find(function(g){ return g.image; });
       if (f){
@@ -1705,7 +1728,7 @@ function openStore(startQ){
       shelf("Stellite Exclusives", all.filter(function(g){ return g.excl; }));
       shelf("Popular on Playlab", all.filter(function(g){ return !g.stel && !g.sys && g.section !== "other"; }).slice(0, 24));
       shelf("Web Ports and Classics", all.filter(function(g){ return g.stel && !g.excl; }).slice(0, 36));
-      shelf("Apps and Tools", all.filter(function(g){ return g.section === "other"; }).slice(0, 24));
+      shelf("Apps and Tools", all.filter(function(g){ return g.section === "other" || g.both; }).slice(0, 24));
     }
     var again = keepF ? $('[data-f="' + keepF.replace(/"/g, '\\"') + '"]', el) : keepTab ? $('.st-tab[data-v="' + keepTab + '"]', el) : null;
     if (again) focusNode(again, true); else if (!cur || !el.contains(cur)){ var first = $(".st-hb", el) || $(".st-c", el) || $(".st-tab", el); focusNode(first, true); }
@@ -1885,7 +1908,8 @@ function setBg(g, type){
     const next = bgFlip ? $("#bgA") : $("#bgB"), prev = bgFlip ? $("#bgB") : $("#bgA");
     bgFlip = !bgFlip; next.style.backgroundImage = css; next.classList.add("on"); prev.classList.remove("on");
   };
-  if (g && g.image) resolveArt(g).then(u => apply(u ? `url("${u.replace(/"/g, "%22")}")` : gradFor(g.title)));
+  if (g && g.bg) apply(`url("${g.bg}")`);
+  else if (g && g.image) resolveArt(g).then(u => apply(u ? `url("${u.replace(/"/g, "%22")}")` : gradFor(g.title)));
   else if (g) apply(gradFor(g.title));
   else if (type === "proxy") apply("linear-gradient(145deg,#1d2bd8,#0d8aa0 60%,#06121c)");
   else apply("radial-gradient(90% 90% at 70% 30%,#33406e,#0a0d18 70%)");
@@ -2181,7 +2205,7 @@ function openLibrary(focusSearch){
   head.insertAdjacentHTML("beforeend", `<label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.500"/><path d="M15.500 15.500 21 21"/></svg><input type="text" placeholder="Search games…" data-leave="down" spellcheck="false" autocomplete="off"></label>`);
   const chipBar = h("div", "lib-chips"), grid = h("div", "grid lib"); el.appendChild(chipBar); el.appendChild(grid);
   const input = $("input", el);
-  const FILTERS = [["all", "All", () => true], ["game", "Games", g => g.section !== "other"], ["app", "Apps", g => g.section === "other"], ["pl", "Playlab", g => !g.stel && !g.ported], ["stel", "Stellite", g => !!g.stel], ["rec", "Recently played", g => recent.some(r => r.file === g.file)]];
+  const FILTERS = [["all", "All", () => true], ["game", "Games", g => g.section !== "other"], ["app", "Apps", g => g.section === "other" || g.both], ["pl", "Playlab", g => !g.stel && !g.ported], ["stel", "Stellite", g => !!g.stel], ["rec", "Recently played", g => recent.some(r => r.file === g.file)]];
   let items = [], sel = 0, fi = 0, zone = "grid";
   function render(){
     const q = input.value.trim().toLowerCase(), vis = libGames();
@@ -2195,7 +2219,7 @@ function openLibrary(focusSearch){
     let last = "";
     items.forEach((g, i) => {
       if (FILTERS[fi][0] !== "rec"){ const L = /[a-z]/i.test(g.title[0] || "") ? g.title[0].toUpperCase() : "#"; if (L !== last){ last = L; grid.appendChild(h("div", "lib-l", L)); } }
-      const c = h("div", "gcard", artHtml(g) + `<div class="tag">${g.section === "other" ? "APP" : g.stel ? "WEB" : "GAME"}</div><div class="nm">${esc(g.title)}</div>`);
+      const c = h("div", "gcard", artHtml(g) + `<div class="tag">${g.both ? "APP+GAME" : g.section === "other" ? "APP" : g.stel ? "WEB" : "GAME"}</div><div class="nm">${esc(g.title)}</div>`);
       c.onclick = () => { sel = i; zone = "grid"; paint(); openGame(g); }; grid.appendChild(c);
     });
     sel = Math.min(sel, Math.max(0, items.length - 1)); paint();
@@ -2286,7 +2310,42 @@ function closeRunning(file){
   running.delete(file); buildXmb();
 }
 function openOnStellite(g){
-  confirmBox({ title: "Opens on Stellite", text: esc(g.title) + " is one of Stellite's own games. Stellite does not let other sites show it inside a page, so it opens in a new tab.", yes: "Open", no: "Cancel", onYes: () => { window.open(g.play, "_blank", "noopener"); recordPlay(g); toast("Opened " + esc(g.title) + " on Stellite"); } });
+  if (document.querySelector(".launch-black")) return;
+  // the popup must be opened inside the click, so open it blank now and send it to Stellite once the cloud screen is done
+  var W = Math.min(screen.availWidth, 1600), H = Math.min(screen.availHeight, 900);
+  var pop = window.open("about:blank", "stel_" + g.file.replace(/\W/g, "_"), "popup=yes,width=" + W + ",height=" + H + ",left=" + Math.round((screen.availWidth - W) / 2) + ",top=" + Math.round((screen.availHeight - H) / 2));
+  if (!pop){ toast("Allow pop-ups for this site, then press Play again"); return; }
+  try { pop.document.write("<title>" + esc(g.title) + "</title><body style=\"margin:0;background:#000;color:#fff;font:16px sans-serif;display:grid;place-items:center;height:100vh\">Starting " + esc(g.title) + "…"); } catch (e) {}
+  launchFx(g, null, function(){
+    try { pop.location.href = g.play; } catch (e) { pop.close(); window.open(g.play, "_blank"); return; }
+    recordPlay(g); showStelliteSession(g, pop);
+  });
+}
+function showStelliteSession(g, pop){
+  var el = h("div", "screen glassbg"), done = false;
+  el.innerHTML = '<div style="display:grid;place-items:center;height:100%;text-align:center"><div><div style="font-size:2.4rem;font-weight:300;margin-bottom:.6rem">' + esc(g.title) + '</div><div style="opacity:.75;margin-bottom:1.8rem">Running in its own window on Stellite</div><div style="display:flex;gap:1rem;justify-content:center"><button style="padding:.9rem 2rem;border-radius:2rem;border:0;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:500;cursor:pointer" data-a="mirror">Mirror here</button><button style="padding:.9rem 2rem;border-radius:2rem;border:0;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:500;cursor:pointer" data-a="focus">Switch to game</button><button style="padding:.9rem 2rem;border-radius:2rem;border:0;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:500;cursor:pointer" data-a="end">Close game</button></div></div></div>';
+  var scr = { el: el, kind: "app", label: g.title, nav: function(a){ if (a === "enter"){ try { pop.focus(); } catch (e) {} return true; } if (a === "back"){ if (mstream){ stopMirror(); return true; } closeThrough(scr); return true; } return false; }, destroy: function(){ done = true; clearInterval(iv); stopMirror(); } };
+  var mstream = null, mvid = null;
+  function stopMirror(){ if (mstream){ mstream.getTracks().forEach(function(t){ t.stop(); }); mstream = null; } if (mvid){ mvid.remove(); mvid = null; } }
+  async function startMirror(){
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){ toast("This browser cannot mirror a window"); return; }
+    try {
+      toast("In the picker, choose the " + esc(g.title) + " window or tab");
+      mstream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: true, selfBrowserSurface: "exclude", surfaceSwitching: "exclude" });
+    } catch (e) { toast("Mirroring cancelled"); return; }
+    mvid = h("video"); mvid.srcObject = mstream; mvid.autoplay = true; mvid.muted = false; mvid.playsInline = true;
+    mvid.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000";
+    var bar = h("div"); bar.style.cssText = "position:absolute;left:50%;bottom:1.2rem;transform:translateX(-50%);padding:.5rem 1.2rem;border-radius:2rem;background:rgba(0,0,0,.6);font-size:.9rem";
+    bar.textContent = "Mirroring " + g.title + " · click the game window to play · Back stops mirroring"; mvid.bar = bar;
+    el.appendChild(mvid); el.appendChild(bar);
+    var oldRemove = mvid.remove.bind(mvid); mvid.remove = function(){ oldRemove(); bar.remove(); };
+    mstream.getVideoTracks()[0].addEventListener("ended", function(){ stopMirror(); });
+    try { pop.focus(); } catch (e) {}
+  }
+  scr.mirroring = function(){ return !!mstream; };
+  var iv = setInterval(function(){ if (pop.closed && !done){ done = true; clearInterval(iv); if (stack.includes(scr)) closeThrough(scr); toast(esc(g.title) + " closed"); } }, 1000);
+  el.addEventListener("click", function(e){ var b = e.target.closest("[data-a]"); if (!b) return; if (b.dataset.a === "mirror") startMirror(); else if (b.dataset.a === "focus"){ try { pop.focus(); } catch (x) {} } else { try { pop.close(); } catch (x) {} } });
+  pushScreen(scr);
 }
 function openGame(g, fromEl){
   if (!g) return;
@@ -2326,7 +2385,9 @@ function _openGame(g){
   frame.addEventListener("load", () => setTimeout(done, 350));
   frame.addEventListener("load", () => { if (settings.usb !== 2) return; const code = [settings.modAll, (settings.mods || {})[g.file]].filter(Boolean).join("\n"); if (!code) return; try { frame.contentWindow.eval(code); toast("Mod code injected"); } catch(e){ toast("Mod code was blocked: this game lives on another site"); } });
   setTimeout(done, 9000);
-  frame.src = g.url;
+  if (g.fetchHtml){
+    fetch(g.fetchHtml).then(function(r){ if (!r.ok) throw 0; return r.text(); }).then(function(t){ if (!g._blob) g._blob = URL.createObjectURL(new Blob([t], { type: "text/html" })); frame.src = g._blob; }).catch(function(){ frame.src = g.url; });
+  } else frame.src = g.url;
   recordPlay(g);
   const scr = { el, kind: "game", label: g.title, g, closing: false, seg: Date.now(), armIdle, nav: a => false,
     keep(){ return !scr.closing; },
@@ -2752,7 +2813,7 @@ function openInfo(g){
   const el = simpleScreen("Information", g.title);
   const r = recent.find(x => x.file === g.file);
   el.insertAdjacentHTML("beforeend", `<div class="welcome-body"><h2>${esc(g.title)}</h2>
-    <ul><li>Publisher: <b>${esc(publisherOf(g))}</b></li><li>Players: <b>${modeOf(g)}</b></li><li>Type: <b>${g.section === "other" ? "App / tool" : "Game"}</b></li>
+    <ul><li>Publisher: <b>${esc(publisherOf(g))}</b></li><li>Players: <b>${modeOf(g)}</b></li><li>Type: <b>${g.both ? "App and game" : g.section === "other" ? "App / tool" : "Game"}</b></li>
     <li>Time played here: <b>${r ? fmtDur(r.seconds || 0) : "never launched"}</b></li><li>Status: <b>${running.has(g.file) ? "Running in the background" : "Not running"}</b></li><li>Address: <b>${esc(g.url)}</b></li></ul>
     <p style="margin-top:1.4rem;color:var(--muted)">Press <i class="pb o"></i> to go back.</p></div>`);
   pushScreen({ el, nav: a => a === "enter" ? (popScreen(), true) : false });
@@ -2800,6 +2861,7 @@ function buildXmb(){
 let heroTok = 0;
 function setHero(g){
   const el = $("#xhero"), tok = ++heroTok;
+  if (g && g.bg){ el.style.backgroundImage = `url("${g.bg}")`; el.classList.add("on"); return; }
   if (!g || !g.image){ el.classList.remove("on"); return; }
   resolveArt(g).then(u => { if (tok !== heroTok) return; if (u){ el.style.backgroundImage = `url("${u.replace(/"/g, "%22")}")`; el.classList.add("on"); } else el.classList.remove("on"); });
 }
