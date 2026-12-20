@@ -1549,7 +1549,7 @@ var CUSTOM_GAMES = [
   { match: function(g){ return /^minecraft launcher$/i.test(g.title.trim()) || /^playlablauncher\.html$/i.test(g.file); },
     file: "playlablauncher.html", title: "Minecraft Launcher", section: "html", both: true,
     image: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect width=\"128\" height=\"128\" fill=\"#7ec0ee\"/><polygon points=\"64,14 112,38 64,62 16,38\" fill=\"#5fb846\"/><polygon points=\"16,38 64,62 64,114 16,90\" fill=\"#8a5a2b\"/><polygon points=\"64,62 112,38 112,90 64,114\" fill=\"#6b4421\"/><polygon points=\"16,38 64,62 64,76 16,52\" fill=\"#4a9a35\"/><polygon points=\"64,62 112,38 112,52 64,76\" fill=\"#3d7d2c\"/><g fill=\"#a06b38\"><rect x=\"24\" y=\"66\" width=\"8\" height=\"8\"/><rect x=\"40\" y=\"82\" width=\"8\" height=\"8\"/><rect x=\"22\" y=\"80\" width=\"6\" height=\"6\"/></g><g fill=\"#563819\"><rect x=\"80\" y=\"76\" width=\"8\" height=\"8\"/><rect x=\"96\" y=\"62\" width=\"6\" height=\"6\"/><rect x=\"84\" y=\"94\" width=\"8\" height=\"8\"/></g><g fill=\"#7fd05d\"><rect x=\"44\" y=\"30\" width=\"8\" height=\"6\"/><rect x=\"64\" y=\"22\" width=\"8\" height=\"6\"/><rect x=\"72\" y=\"40\" width=\"8\" height=\"6\"/></g></svg>"),
-    url: MC_URL, sizeKB: 83550, dev: "Playlab", tags: ["App", "Game", "Sandbox"], desc: "Launch Minecraft. Works as an app and as a game." }
+    url: MC_URL, parts: ["mc-launcher.part01","mc-launcher.part02","mc-launcher.part03","mc-launcher.part04","mc-launcher.part05"], sizeKB: 83550, dev: "Playlab", tags: ["App", "Game", "Sandbox"], desc: "Launch Minecraft. Works as an app and as a game." }
 ];
 function applyCustomGames(){
   CUSTOM_GAMES.forEach(function(c){
@@ -2385,7 +2385,13 @@ function _openGame(g){
   frame.addEventListener("load", () => setTimeout(done, 350));
   frame.addEventListener("load", () => { if (settings.usb !== 2) return; const code = [settings.modAll, (settings.mods || {})[g.file]].filter(Boolean).join("\n"); if (!code) return; try { frame.contentWindow.eval(code); toast("Mod code injected"); } catch(e){ toast("Mod code was blocked: this game lives on another site"); } });
   setTimeout(done, 9000);
-  if (g.fetchHtml){
+  if (g.parts){   // a big file hosted as small pieces: fetch them all and glue them back into one page
+    var pb = h("div"); pb.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:.35rem;background:#4c9aff;width:0;transition:width .3s;z-index:5"; el.appendChild(pb);
+    var got = 0;
+    Promise.all(g.parts.map(function(p){ return fetch(p).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){ got++; pb.style.width = Math.round(got / g.parts.length * 100) + "%"; return b; }); }))
+      .then(function(bufs){ if (!g._blob) g._blob = URL.createObjectURL(new Blob(bufs, { type: "text/html" })); frame.src = g._blob; setTimeout(function(){ pb.remove(); }, 600); })
+      .catch(function(){ pb.remove(); frame.src = g.url; });
+  } else if (g.fetchHtml){
     fetch(g.fetchHtml).then(function(r){ if (!r.ok) throw 0; return r.text(); }).then(function(t){ if (!g._blob) g._blob = URL.createObjectURL(new Blob([t], { type: "text/html" })); frame.src = g._blob; }).catch(function(){ frame.src = g.url; });
   } else frame.src = g.url;
   recordPlay(g);
