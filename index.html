@@ -1500,7 +1500,7 @@ const FALLBACK = [
 ].map(([file, title, section]) => ({ file, title, image: "", section }));
 
 const BLOCKED = ["gta", "grand theft auto", "fnaf", "five nights"];   // mirrors Playlab's own "Safe Mode"
-const isBlocked = g => settings.safe && BLOCKED.some(k => g.title.toLowerCase().includes(k) || g.file.toLowerCase().includes(k));
+const isBlocked = g => !g.custom && settings.safe && BLOCKED.some(k => g.title.toLowerCase().includes(k) || g.file.toLowerCase().includes(k));
 let allGames = [], libSource = "loading";
 
 async function loadLibrary(){
@@ -1540,14 +1540,14 @@ async function loadLibrary(){
 var MC_URL = "minecraft-launcher.html";   // the 80 MB launcher file, hosted next to index.html
 var CUSTOM_GAMES = [
   { match: function(g){ return /^gta ?5$/i.test(g.title.trim()) || /^gta5\.html$/i.test(g.file); },
-    file: "gta5.html", title: "Grand Theft Auto V", section: "html",
+    file: "gta5.html", title: "Grand Theft Auto V", section: "html", custom: true, aka: ["gta", "gta5", "gta 5", "gta v", "gtav", "gta online"],
     image: "https://thumb.wikimedia.org/wikipedia/en/thumb/a/a5/Grand_Theft_Auto_V.png/250px-Grand_Theft_Auto_V.png",
     bg: "https://images4.alphacoders.com/177/thumbbig-177796.webp",
     fetchHtml: "https://cdn.jsdelivr.net/gh/vrsTheft/playlabcustomgames@main/gta5.html",
     url: "https://raw.githubusercontent.com/vrsTheft/playlabcustomgames/main/gta5.html",
     dev: "Rockstar Games", tags: ["Action", "Open World"], desc: "Open-world action in Los Santos." },
   { match: function(g){ return /^minecraft launcher$/i.test(g.title.trim()) || /^playlablauncher\.html$/i.test(g.file); },
-    file: "playlablauncher.html", title: "Minecraft Launcher", section: "html", both: true,
+    file: "playlablauncher.html", title: "Minecraft Launcher", section: "html", both: true, custom: true, aka: ["minecraft", "mc", "launcher", "eaglercraft"],
     image: "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\"><rect width=\"128\" height=\"128\" fill=\"#7ec0ee\"/><polygon points=\"64,14 112,38 64,62 16,38\" fill=\"#5fb846\"/><polygon points=\"16,38 64,62 64,114 16,90\" fill=\"#8a5a2b\"/><polygon points=\"64,62 112,38 112,90 64,114\" fill=\"#6b4421\"/><polygon points=\"16,38 64,62 64,76 16,52\" fill=\"#4a9a35\"/><polygon points=\"64,62 112,38 112,52 64,76\" fill=\"#3d7d2c\"/><g fill=\"#a06b38\"><rect x=\"24\" y=\"66\" width=\"8\" height=\"8\"/><rect x=\"40\" y=\"82\" width=\"8\" height=\"8\"/><rect x=\"22\" y=\"80\" width=\"6\" height=\"6\"/></g><g fill=\"#563819\"><rect x=\"80\" y=\"76\" width=\"8\" height=\"8\"/><rect x=\"96\" y=\"62\" width=\"6\" height=\"6\"/><rect x=\"84\" y=\"94\" width=\"8\" height=\"8\"/></g><g fill=\"#7fd05d\"><rect x=\"44\" y=\"30\" width=\"8\" height=\"6\"/><rect x=\"64\" y=\"22\" width=\"8\" height=\"6\"/><rect x=\"72\" y=\"40\" width=\"8\" height=\"6\"/></g></svg>"),
     url: MC_URL, parts: ["mc-launcher.part01","mc-launcher.part02","mc-launcher.part03","mc-launcher.part04","mc-launcher.part05"], sizeKB: 83550, dev: "Playlab", tags: ["App", "Game", "Sandbox"], desc: "Launch Minecraft. Works as an app and as a game." }
 ];
@@ -1716,7 +1716,7 @@ function openStore(startQ){
     var all = storeCatalog();
     if (q){
       var t = q.toLowerCase();
-      grid('Results for "' + q + '"', all.filter(function(g){ return g.title.toLowerCase().indexOf(t) >= 0 || (g.dev || "").toLowerCase().indexOf(t) >= 0 || (g.tags || []).some(function(x){ return String(x).toLowerCase().indexOf(t) >= 0; }); }).sort(byTitle));
+      grid('Results for "' + q + '"', all.filter(function(g){ return g.title.toLowerCase().indexOf(t) >= 0 || (g.aka || []).some(function(x){ return x.indexOf(t) >= 0; }) || (g.dev || "").toLowerCase().indexOf(t) >= 0 || (g.tags || []).some(function(x){ return String(x).toLowerCase().indexOf(t) >= 0; }); }).sort(byTitle));
     } else if (view === "games"){ grid("All Games", all.filter(function(g){ return g.section !== "other"; }).sort(byTitle)); }
     else if (view === "apps"){ grid("Apps and Tools", all.filter(function(g){ return g.section === "other" || g.both; }).sort(byTitle)); }
     else {
@@ -2211,7 +2211,7 @@ function openLibrary(focusSearch){
     const q = input.value.trim().toLowerCase(), vis = libGames();
     chipBar.innerHTML = FILTERS.map((f, k) => `<div class="lib-chip${k === fi ? " on" : ""}${zone === "chips" && k === fi ? " f" : ""}" data-k="${k}">${f[1]} <span>${vis.filter(f[2]).length}</span></div>`).join("");
     $$(".lib-chip", chipBar).forEach(c => c.onclick = () => { fi = +c.dataset.k; sel = 0; render(); });
-    items = vis.filter(FILTERS[fi][2]).filter(g => !q || g.title.toLowerCase().includes(q));
+    items = vis.filter(FILTERS[fi][2]).filter(g => !q || g.title.toLowerCase().includes(q) || (g.aka || []).some(x => x.includes(q)));
     if (FILTERS[fi][0] === "rec") items.sort((x, y) => recent.findIndex(r => r.file === x.file) - recent.findIndex(r => r.file === y.file));
     else items.sort((x, y) => x.title.localeCompare(y.title, undefined, { sensitivity: "base" }));
     grid.innerHTML = "";
